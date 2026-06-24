@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI LLM Text IDE (GNU Server Backend)</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #0b0c10;
+      color: #c5c6c7;
+      display: flex;
+      height: 100vh;
+    }
+    #sidebar {
+      width: 260px;
+      background: #1f2833;
+      border-right: 1px solid #45a29e33;
+      padding: 12px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .section-title {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #66fcf1;
+    }
+    label {
+      font-size: 12px;
+      color: #c5c6c7;
+    }
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 8px;
+      border-radius: 4px;
+      border: 1px solid #45a29e55;
+      background: #0b0c10;
+      color: #c5c6c7;
+      font-size: 12px;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 1px solid #66fcf1;
+    }
+    #topbar {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      background: #1f2833;
+      border-bottom: 1px solid #45a29e33;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+    #editor-area {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    #input-pane, #output-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #45a29e33;
+    }
+    #output-pane {
+      border-right: none;
+    }
+    .pane-header {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px;
+      box-sizing: border-box;
+      background: #1f2833;
+      border-bottom: 1px solid #45a29e33;
+      font-size: 12px;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      border: none;
+      padding: 8px;
+      box-sizing: border-box;
+      background: #0b0c10;
+      color: #c5c6c7;
+      font-family: "JetBrains Mono", "Fira Code", monospace;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #status {
+      height: 22px;
+      font-size: 11px;
+      padding: 2px 8px;
+      box-sizing: border-box;
+      background: #0b0c10;
+      border-top: 1px solid #45a29e33;
+      display: flex;
+      align-items: center;
+      color: #c5c6c7aa;
+    }
+    button {
+      border-radius: 4px;
+      border: 1px solid #45a29eaa;
+      background: #0b0c10;
+      color: #66fcf1;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    button:hover:enabled {
+      background: #45a29e33;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .row > * {
+      flex: 1;
+    }
+    .small {
+      font-size: 11px;
+      opacity: 0.7;
+    }
+    #token-controls {
+      display: flex;
+      gap: 6px;
+    }
+    #token-controls input {
+      width: 70px;
+    }
+  </style>
+</head>
+<body>
+  <!-- SIDEBAR: model + endpoint + basic params -->
+  <div id="sidebar">
+    <div>
+      <div class="section-title">Backend</div>
+      <label for="endpoint">HTTP endpoint (GNU server)</label>
+      <input id="endpoint" type="text" value="http://localhost:8000/llm" />
+      <div class="small">
+        Expected JSON POST:
+        <code>{"prompt": "...", "max_tokens": 512, "temperature": 0.2}</code>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Model</div>
+      <label for="model">Model name (server-side)</label>
+      <input id="model" type="text" value="gnu-llm" />
+    </div>
+
+    <div>
+      <div class="section-title">Generation</div>
+      <div id="token-controls">
+        <div>
+          <label for="max_tokens">Max tokens</label>
+          <input id="max_tokens" type="number" min="1" max="8192" value="512" />
+        </div>
+        <div>
+          <label for="temperature">Temperature</label>
+          <input id="temperature" type="number" step="0.05" min="0" max="2" value="0.2" />
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Mode</div>
+      <select id="mode">
+        <option value="completion">Completion</option>
+        <option value="chat">Chat (system+user)</option>
+        <option value="code">Code assistant</option>
+      </select>
+    </div>
+
+    <div>
+      <div class="section-title">System prompt</div>
+      <textarea id="system_prompt" style="height: 80px;">
+You are a concise AI assistant running on a GNU/Linux server. Respond with clean, minimal text.
+      </textarea>
+    </div>
+
+    <div>
+      <div class="section-title">Actions</div>
+      <div class="row">
+        <button id="run_btn">Run (Ctrl+Enter)</button>
+        <button id="clear_btn">Clear output</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN AREA -->
+  <div id="main">
+    <div id="topbar">
+      <div>AI LLM Text IDE — GNU Server Based</div>
+      <div class="small">Local-only, no telemetry. Frontend is static HTML/JS.</div>
+    </div>
+
+    <div id="editor-area">
+      <!-- INPUT -->
+      <div id="input-pane">
+        <div class="pane-header">
+          <span>Input / Prompt</span>
+          <span class="small">Write text, code, or instructions</span>
+        </div>
+        <textarea id="input_text" spellcheck="false">
+// Example: ask the GNU LLM to refactor this snippet or explain a concept.
+// Press Ctrl+Enter or click "Run" to send to the server.
+
+Write a short explanation of what a GNU/Linux server is, in 3 sentences.
+        </textarea>
+      </div>
+
+      <!-- OUTPUT -->
+      <div id="output-pane">
+        <div class="pane-header">
+          <span>LLM Output</span>
+          <span class="small" id="output_meta"></span>
+        </div>
+        <textarea id="output_text" spellcheck="false" readonly></textarea>
+      </div>
+    </div>
+
+    <div id="status">Idle.</div>
+  </div>
+
+  <script>
+    const endpointEl = document.getElementById("endpoint");
+    const modelEl = document.getElementById("model");
+    const maxTokensEl = document.getElementById("max_tokens");
+    const temperatureEl = document.getElementById("temperature");
+    const modeEl = document.getElementById("mode");
+    const systemPromptEl = document.getElementById("system_prompt");
+    const inputTextEl = document.getElementById("input_text");
+    const outputTextEl = document.getElementById("output_text");
+    const outputMetaEl = document.getElementById("output_meta");
+    const statusEl = document.getElementById("status");
+    const runBtn = document.getElementById("run_btn");
+    const clearBtn = document.getElementById("clear_btn");
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function setOutputMeta(text) {
+      outputMetaEl.textContent = text;
+    }
+
+    async function callLLM() {
+      const endpoint = endpointEl.value.trim();
+      if (!endpoint) {
+        setStatus("Error: endpoint is empty.");
+        return;
+      }
+
+      const payload = {
+        model: modelEl.value.trim() || undefined,
+        mode: modeEl.value,
+        system: systemPromptEl.value,
+        prompt: inputTextEl.value,
+        max_tokens: Number(maxTokensEl.value) || 256,
+        temperature: Number(temperatureEl.value) || 0.2
+      };
+
+      runBtn.disabled = true;
+      setStatus("Sending request to GNU server…");
+
+      const started = Date.now();
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const elapsedMs = Date.now() - started;
+
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          setStatus(`Server error: HTTP ${res.status} ${res.statusText}`);
+          outputTextEl.value = text || outputTextEl.value;
+          setOutputMeta(`Error • ${elapsedMs} ms`);
+          return;
+        }
+
+        // Expecting JSON: { "output": "...", ... }
+        const data = await res.json().catch(() => null);
+        let output = "";
+        if (data && typeof data.output === "string") {
+          output = data.output;
+        } else if (data && typeof data.choices === "object") {
+          // OpenAI-style fallback
+          const choice = data.choices[0];
+          if (choice && choice.text) output = choice.text;
+          else if (choice && choice.message && choice.message.content) {
+            output = choice.message.content;
+          }
+        } else {
+          output = JSON.stringify(data, null, 2);
+        }
+
+        outputTextEl.value = output;
+        setStatus("Done.");
+        setOutputMeta(`OK • ${elapsedMs} ms`);
+      } catch (err) {
+        setStatus("Network or JSON error: " + err);
+        setOutputMeta("Error");
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    runBtn.addEventListener("click", () => {
+      callLLM();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      outputTextEl.value = "";
+      setOutputMeta("");
+      setStatus("Output cleared.");
+    });
+
+    // Keyboard shortcut: Ctrl+Enter to run
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.key === "Enter") {
+        e.preventDefault();
+        callLLM();
+      }
+    });
+  </script>
+</body>
+</html>
